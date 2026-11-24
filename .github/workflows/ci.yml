@@ -1,0 +1,77 @@
+name: CI
+
+# Offline-only checks. This workflow never scans a target.
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit tests & package build (offline)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install -e . --no-deps
+
+      - name: Run offline unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Verify CLI and checklist model
+        run: |
+          python scan.py --help > /dev/null
+          python - <<'PY'
+          from scanner.checklist import load_checklist
+          from scanner.checks import all_checks
+          assert len(load_checklist()) == 93, "checklist must contain 93 items"
+          assert len(all_checks()) > 0, "no checks registered"
+          print(f"checklist: 93 items, {len(all_checks())} checks registered")
+          PY
+
+      - name: Build wheel
+        run: python -m pip wheel . --no-deps -w dist
+
+      - name: Verify wheel contents
+        run: |
+          python - <<'PY'
+          import glob, zipfile
+          whl = glob.glob("dist/*.whl")[0]
+          names = set(zipfile.ZipFile(whl).namelist())
+          required = (
+              "scanner/checklist.py",
+              "scanner/engagement.py",
+              "scanner/context.py",
+              "scanner/tools/registry.py",
+              "scanner/checks/__init__.py",
+          )
+          missing = [r for r in required if r not in names]
+          assert not missing, f"missing from wheel: {missing}"
+          print(f"wheel OK ({len(names)} files)")
+          PY
+
+      - name: Upload wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: vapt-scanner-wheel
+          path: dist/*.whl
+          retention-days: 14

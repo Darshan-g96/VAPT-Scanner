@@ -1,0 +1,51 @@
+# VAPT Scanner Scope Authorization File
+# Sign this file and pass with --scope-file to authorize scanning
+# This is a template — fill in your details and get it signed by the target owner
+
+scope:
+  # Target information
+  target: "https://example.com"
+  target_name: "Example Web Application"
+  target_owner: "Example Corp"
+
+  # Authorization details
+  authorized_by: "Jane Smith, CISO"
+  authorized_email: "jane.smith@example.com"
+  authorization_date: "2026-01-15"
+  authorization_reference: "VAPT-2026-001"  # Ticket/PR number
+
+  # Scope boundaries
+  in_scope:
+    - "https://example.com/*"
+    - "https://api.example.com/*"
+    - "https://staging.example.com/*"
+
+  out_of_scope:
+    - "https://example.com/admin/*"          # Exclude admin panel
+    - "https://example.com/payment/*"        # Exclude payment flows
+    - "https://thirdparty.example.com/*"     # Third-party services
+
+  # Testing constraints
+  constraints:
+    max_requests_per_second: 10
+    max_concurrent_scans: 1
+    allowed_hours: "09:00-18:00 UTC"         # Business hours only
+    prohibited_actions:
+      - "password_reset"
+      - "account_takeover"
+      - "data_exfiltration"
+      - "denial_of_service"
+      - "social_engineering"
+
+  # Contact for issues
+  emergency_contact:
+    name: "Security Team"
+    phone: "+1-555-0100"
+    email: "security@example.com"
+
+  # Digital signature (replace with actual signature)
+  # Generate with: gpg --clearsign scope.yaml
+  signature: |
+    -----BEGIN PGP SIGNATURE-----
+    (Replace with actual GPG signature)
+    -----END PGP SIGNATURE-----

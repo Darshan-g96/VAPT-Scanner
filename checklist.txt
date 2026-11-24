@@ -1,0 +1,93 @@
+1	Confirm application URLs, subdomains, APIs, admin panels	
+2	Identify environment (UAT / Staging / Production)	
+3	Validate authentication roles and test credentials	
+4	Confirm testing window and IP whitelisting	
+5	Define exclusions (e.g., DoS, social engineering)	
+6	Identify technology stack (frameworks, server, DB)	
+7	Confirm business-critical workflows	
+8	DNS enumeration and subdomain discovery	
+9	Technology fingerprinting (server, framework, WAF)	
+10	HTTP methods enumeration	
+11	Robots.txt and sitemap.xml review	
+12	JavaScript file analysis (endpoints, secrets)	
+13	Error handling and verbose banner checks	
+14	Third-party integrations discovery	
+15	Login brute-force resistance	
+16	Username/email enumeration	
+17	Password policy enforcement	
+18	OTP / MFA enforcement and bypass checks	
+19	Session fixation	
+20	Session hijacking (cookie theft scenarios)	
+21	Cookie flags (Secure, HttpOnly, SameSite)	
+22	Logout invalidation	
+23	Concurrent session handling	
+24	Password reset flow validation	
+25	Horizontal privilege escalation (IDOR)	
+26	Vertical privilege escalation	
+27	Forced browsing	
+28	Role-based access enforcement	
+29	Parameter tampering for restricted resources	
+30	Direct object reference manipulation	
+31	Business function abuse via role switching	
+32	SQL Injection (GET, POST, JSON, headers)	
+33	Blind SQL Injection (time/error based)	
+34	Cross-Site Scripting (Reflected, Stored, DOM)	
+35	Command Injection	
+36	OS Injection	
+37	XPath Injection	
+38	LDAP Injection	
+39	Template Injection (SSTI)	
+40	HTTP Header Injection	
+41	CRLF Injection	
+42	Unrestricted file upload	
+43	MIME type bypass	
+44	Double extension bypass	
+45	File size restriction bypass	
+46	Malicious file execution	
+47	File overwrite	
+48	Path traversal (../)	
+49	Local File Inclusion (LFI)	
+50	Remote File Inclusion (RFI)	
+51	Workflow bypass	
+52	Step skipping	
+53	Price/tax/discount manipulation	
+54	Coupon reuse and stacking	
+55	Race condition attacks	
+56	Order manipulation	
+57	Replay attacks	
+58	Status manipulation	
+59	Logic abuse without technical exploit	
+60	DOM-based XSS	
+61	JavaScript security flaws	
+62	Insecure local/session storage usage	
+63	Sensitive data exposure in JS	
+64	Clickjacking (X-Frame-Options)	
+65	CORS misconfiguration	
+66	Open redirects	
+67	TLS version and cipher strength	
+68	Weak ciphers (CBC, RC4, 3DES)	
+69	Certificate validation	
+70	Insecure hashing (MD5, SHA1)	
+71	Predictable tokens	
+72	Hardcoded secrets	
+73	Insecure key management	
+74	Security headers missing	
+75	Directory listing	
+76	Default credentials	
+77	Debug mode enabled	
+78	Stack trace exposure	
+79	Backup/config file exposure	
+80	Open admin interfaces	
+81	Insecure deserialization	
+82	Dependency vulnerabilities	
+83	Sensitive data in logs	
+84	Improper error messages	
+85	Stack trace leakage	
+86	Missing audit logs	
+87	Log injection	
+88	Insufficient monitoring for attacks	
+89	Rate limiting enforcement	
+90	Resource exhaustion indicators	
+91	Regex DoS (ReDoS)	
+92	Pagination abuse	
+93	API flooding (non-intrusive)	

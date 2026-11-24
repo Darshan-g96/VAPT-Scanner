@@ -1,0 +1,54 @@
+# Byte-compiled / optimized
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+*.whl
+
+# Test / coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# Generated scan output
+reports/
+report.html
+*.html
+*.json
+!scope-template.yaml
+
+# Downloaded tool binaries
+vendor/nuclei/nuclei
+vendor/nuclei/nuclei.exe
+
+# Real engagement data (keep the template tracked)
+engagement*.yaml
+!engagement*.example.yaml
+scope.yaml
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs / secrets
+*.log
+.env
+.env.*

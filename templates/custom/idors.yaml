@@ -1,0 +1,104 @@
+id: custom-idor-user
+info:
+  name: Potential User IDOR
+  author: vapt-scanner
+  severity: medium
+  description: Tests for Insecure Direct Object Reference on user endpoints
+  reference:
+    - https://owasp.org/Top10/A01_2021-Broken_Access_Control/
+  tags: idor,access-control,api
+  metadata:
+    max-request: 3
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/users/{{user_id}}"
+      - "{{BaseURL}}/api/v1/users/{{user_id}}"
+      - "{{BaseURL}}/users/{{user_id}}"
+    payloads:
+      user_id:
+        - "1"
+        - "2"
+        - "999"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: regex
+        regex:
+          - '"id"\s*:\s*\d+'
+          - '"email"\s*:\s*"[^"]+"'
+          - '"username"\s*:\s*"[^"]+"'
+    extractors:
+      - type: regex
+        name: user_data
+        regex:
+          - '"id"\s*:\s*(\d+)'
+          - '"email"\s*:\s*"([^"]+)"'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/accounts/{{account_id}}"
+      - "{{BaseURL}}/api/v1/accounts/{{account_id}}"
+    payloads:
+      account_id:
+        - "1"
+        - "2"
+        - "999"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: regex
+        regex:
+          - '"balance"'
+          - '"account_number"'
+    extractors:
+      - type: regex
+        name: account_data
+        regex:
+          - '"balance"\s*:\s*([\d.]+)'
+
+---
+
+id: custom-idor-document
+info:
+  name: Potential Document/File IDOR
+  author: vapt-scanner
+  severity: medium
+  description: Tests for IDOR on document/file access endpoints
+  tags: idor,file-access,api
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/documents/{{doc_id}}"
+      - "{{BaseURL}}/api/files/{{file_id}}"
+      - "{{BaseURL}}/api/v1/documents/{{doc_id}}"
+      - "{{BaseURL}}/download/{{file_id}}"
+    payloads:
+      doc_id:
+        - "1"
+        - "2"
+        - "100"
+      file_id:
+        - "1"
+        - "2"
+        - "100"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: regex
+        regex:
+          - 'content-disposition:.*attachment'
+          - 'application/(pdf|msword|vnd.openxmlformats)'
+    extractors:
+      - type: regex
+        name: filename
+        regex:
+          - 'filename="?([^";]+)"?'

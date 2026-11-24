@@ -1,0 +1,100 @@
+id: custom-exposed-env
+info:
+  name: Exposed Environment Files
+  author: vapt-scanner
+  severity: high
+  description: Detects exposed .env and configuration files
+  tags: exposure,config,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.env"
+      - "{{BaseURL}}/.env.production"
+      - "{{BaseURL}}/.env.local"
+      - "{{BaseURL}}/.env.development"
+      - "{{BaseURL}}/config.json"
+      - "{{BaseURL}}/config.yaml"
+      - "{{BaseURL}}/settings.json"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: regex
+        regex:
+          - '(API_KEY|SECRET|PASSWORD|TOKEN|DATABASE_URL|DB_PASSWORD)'
+        part: body
+
+---
+
+id: custom-exposed-git
+info:
+  name: Exposed Git Repository
+  author: vapt-scanner
+  severity: critical
+  description: Detects exposed .git directory
+  tags: exposure,git,source-code
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.git/HEAD"
+      - "{{BaseURL}}/.git/config"
+      - "{{BaseURL}}/.git/index"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: word
+        words:
+          - "ref: refs/heads/"
+          - "[core]"
+        condition: or
+
+---
+
+id: custom-exposed-backups
+info:
+  name: Exposed Backup Files
+  author: vapt-scanner
+  severity: high
+  description: Detects exposed backup archives and database dumps
+  tags: exposure,backup,database
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/backup.zip"
+      - "{{BaseURL}}/backup.tar.gz"
+      - "{{BaseURL}}/db.sql"
+      - "{{BaseURL}}/database.sql"
+      - "{{BaseURL}}/dump.sql"
+      - "{{BaseURL}}/site-backup.zip"
+    matchers:
+      - type: status
+        status:
+          - 200
+
+---
+
+id: custom-exposed-ide
+info:
+  name: Exposed IDE/Editor Files
+  author: vapt-scanner
+  severity: low
+  description: Detects exposed IDE configuration files
+  tags: exposure,ide,config
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.vscode/settings.json"
+      - "{{BaseURL}}/.idea/workspace.xml"
+      - "{{BaseURL}}/.project"
+      - "{{BaseURL}}/.settings/"
+    matchers:
+      - type: status
+        status:
+          - 200

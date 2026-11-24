@@ -1,0 +1,91 @@
+name: Authorized VAPT Scan
+
+# Manual, opt-in only. Nothing runs on push or pull_request.
+# You MUST confirm authorization and supply a target explicitly.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Target URL you own or are authorized to test'
+        required: true
+        type: string
+      profile:
+        description: 'Scan profile (intrusive checks are never enabled here)'
+        required: true
+        default: 'safe'
+        type: choice
+        options:
+          - quick
+          - safe
+          - checklist
+          - full
+      authorization:
+        description: 'Do you own or have written permission to test this target?'
+        required: true
+        default: 'NO - I am not authorized'
+        type: choice
+        options:
+          - 'NO - I am not authorized'
+          - 'YES - I am authorized'
+      scope_file:
+        description: 'Optional signed scope file committed in this repo'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  authorized-scan:
+    name: Scan (${{ inputs.profile }})
+    if: inputs.authorization == 'YES - I am authorized'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install . --no-deps
+
+      - name: Refuse placeholder targets
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          case "$TARGET" in
+            *example.com*|*example.org*|*localhost*|*127.0.0.1*)
+              echo "::error::Refusing placeholder target. Supply a real authorized target."
+              exit 1
+              ;;
+          esac
+
+      - name: Run scan
+        env:
+          TARGET: ${{ inputs.target }}
+          PROFILE: ${{ inputs.profile }}
+          SCOPE_FILE: ${{ inputs.scope_file }}
+        run: |
+          ARGS=(--target "$TARGET" --profile "$PROFILE" --output /tmp/vapt-report.json --rate-limit 10 --check-timeout 30)
+          if [ -n "$SCOPE_FILE" ]; then
+            ARGS+=(--scope-file "$SCOPE_FILE")
+          fi
+          vapt-scanner "${ARGS[@]}"
+
+      - name: Upload JSON report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vapt-report
+          path: /tmp/vapt-report.json
+          retention-days: 30

