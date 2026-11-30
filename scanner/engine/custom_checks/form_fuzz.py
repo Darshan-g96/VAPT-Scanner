@@ -8,11 +8,12 @@ rate limiter.
 """
 
 import re
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from urllib.parse import urlencode
 
 import httpx
 
+from scanner.engine.custom_checks.safety import allowed, scope_finding
 from scanner.engine.rate_limiter import RateLimiter
 
 XSS_MARKER = "vaptxss9f3a"
@@ -120,6 +121,7 @@ async def check_forms(
     headers: Optional[Dict[str, str]] = None,
     verify_ssl: bool = True,
     include_post: bool = False,
+    ctx: Optional[Any] = None,
 ) -> List[Dict]:
     """Fuzz crawled form inputs for reflected XSS and SQL error disclosure."""
     findings: List[Dict] = []
@@ -133,10 +135,19 @@ async def check_forms(
     if headers:
         request_headers.update(headers)
 
-    async with httpx.AsyncClient(
-        headers=request_headers, timeout=10.0, follow_redirects=True, verify=verify_ssl
-    ) as client:
+    if ctx is not None and hasattr(ctx, "http_client"):
+        client = ctx.http_client(
+            extra_headers=request_headers, timeout=10.0, follow_redirects=True
+        )
+    else:
+        client = httpx.AsyncClient(
+            headers=request_headers, timeout=10.0, follow_redirects=True, verify=verify_ssl
+        )
+    async with client:
         for endpoint in form_endpoints:
+            if not allowed(ctx, endpoint["url"]):
+                findings.append(scope_finding(endpoint["url"], "Form fuzz check"))
+                continue
             inputs = select_form_inputs(endpoint, include_post)
             if not inputs:
                 continue

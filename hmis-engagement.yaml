@@ -1,0 +1,15 @@
+engagement:
+  name: user
+  environment: user
+  testing_window: 2026-11-28..2026-12-28
+  scope:
+    in_scope:
+    - hmisphsc.uat.dcservices.in
+    out_of_scope: []
+  exclusions: []
+  dns_scan_authorization: true
+  network_scan_authorization: true
+  browser_scan_authorization: true
+  api_scan_authorization: true
+  infrastructure_scan_authorization: true
+  cloud_scan_authorization: true

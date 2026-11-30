@@ -6,11 +6,12 @@ BFS crawl with depth limit, same-origin restriction, and robots.txt respect.
 import asyncio
 import re
 from urllib.parse import urljoin, urlparse, urldefrag
-from typing import Dict, List, Set, Tuple, Optional
+from typing import Any, Dict, List, Set, Tuple, Optional
 import httpx
 from bs4 import BeautifulSoup
 
 from scanner.engine.rate_limiter import RateLimiter
+from scanner.scope import same_origin, install_guard
 
 
 async def fetch_url(client: httpx.AsyncClient, url: str, rate_limiter: RateLimiter) -> Optional[httpx.Response]:
@@ -46,11 +47,8 @@ def normalize_url(url: str, base: str) -> Optional[str]:
 
 
 def is_same_origin(url: str, base_origin: str) -> bool:
-    """Check if URL is same-origin as base."""
-    try:
-        return urlparse(url).netloc == urlparse(base_origin).netloc
-    except Exception:
-        return False
+    """Check if URL is same-origin as base (scheme, host and port)."""
+    return same_origin(url, base_origin)
 
 
 def extract_links(html: str, base_url: str) -> List[str]:
@@ -105,6 +103,7 @@ async def crawl(
     *,
     headers: Optional[Dict[str, str]] = None,
     verify_ssl: bool = True,
+    ctx: Optional[Any] = None,
 ) -> Tuple[List[str], List[dict]]:
     """
     BFS crawl starting from target.
@@ -113,7 +112,9 @@ async def crawl(
     if rate_limiter is None:
         rate_limiter = RateLimiter(requests_per_second=10)
 
-    base_origin = urlparse(target).netloc
+    allowed = ctx.allowed if ctx is not None and hasattr(ctx, "allowed") else (
+        lambda url: same_origin(url, target)
+    )
     visited: Set[str] = set()
     to_visit: List[Tuple[str, int]] = [(target, 0)]  # (url, depth)
     all_urls: List[str] = []
@@ -129,9 +130,17 @@ async def crawl(
     if headers:
         request_headers.update(headers)
 
-    async with httpx.AsyncClient(
-        headers=request_headers, verify=verify_ssl, timeout=10.0, follow_redirects=True
-    ) as client:
+    if ctx is not None and hasattr(ctx, "http_client"):
+        client = ctx.http_client(
+            extra_headers=request_headers, timeout=10.0, follow_redirects=True
+        )
+    else:
+        client = httpx.AsyncClient(
+            headers=request_headers, verify=verify_ssl,
+            timeout=10.0, follow_redirects=True,
+        )
+        install_guard(client, allowed)
+    async with client:
         while to_visit and len(all_urls) < max_urls:
             url, depth = to_visit.pop(0)
 
@@ -139,7 +148,7 @@ async def crawl(
                 continue
             if depth > max_depth:
                 continue
-            if not is_same_origin(url, target):
+            if not allowed(url):
                 continue
 
             visited.add(url)
@@ -166,7 +175,7 @@ async def crawl(
 
             # Queue new links
             for link in links:
-                if link not in visited and is_same_origin(link, target):
+                if link not in visited and allowed(link):
                     to_visit.append((link, depth + 1))
 
     return all_urls, all_forms

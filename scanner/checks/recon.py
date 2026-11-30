@@ -174,7 +174,9 @@ async def tech_stack(ctx: ScanContext):
     findings = []
     stack = list(ctx.tech_stack)
     for url in ctx.urls[1:6]:
-        detected = await asyncio.to_thread(detect_tech, url, ctx.headers, ctx.config.verify_ssl)
+        detected = await asyncio.to_thread(
+            detect_tech, url, ctx.headers, ctx.config.verify_ssl, ctx.allowed
+        )
         for tech in detected:
             if tech not in stack:
                 stack.append(tech)

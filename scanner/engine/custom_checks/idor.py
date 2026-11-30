@@ -6,9 +6,14 @@ Tests numeric/UUID parameters for authorization bypass.
 import asyncio
 import re
 import uuid
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 import httpx
+from scanner.engine.custom_checks.safety import allowed, scope_finding
 from scanner.engine.rate_limiter import RateLimiter
+from scanner.evidence.fingerprint import (
+    FingerprintIndex, normalize_body, response_fingerprint,
+)
+from scanner.evidence.redaction import redact_text
 
 
 # Test payloads for IDOR testing
@@ -78,6 +83,10 @@ async def test_idor_parameter(
             baseline = await client.request(method, url, data=params, timeout=10.0)
         baseline_len = len(baseline.text)
         baseline_status = baseline.status_code
+        baseline_fingerprint = response_fingerprint(
+            baseline.status_code, baseline.text, list(baseline.headers)
+        )
+        baseline_normalized = normalize_body(baseline.text)
     except Exception:
         return findings
 
@@ -93,8 +102,23 @@ async def test_idor_parameter(
             else:
                 resp = await client.request(method, url, data=test_params, timeout=10.0)
 
-            # Check for successful response with different content
-            if resp.status_code == 200 and len(resp.text) != baseline_len:
+            # Compare normalized response fingerprints, not byte length alone.
+            # Dynamic tokens are removed before comparison; a changed status or
+            # meaningfully different body is required before reporting.
+            test_fingerprint = response_fingerprint(
+                resp.status_code, resp.text, list(resp.headers)
+            )
+            similarity = FingerprintIndex.similarity(
+                baseline_normalized, normalize_body(resp.text)
+            )
+            evidence = (
+                f"Baseline: HTTP {baseline_status}, fingerprint {baseline_fingerprint[:12]}, "
+                f"{baseline_len} bytes; Test: HTTP {resp.status_code}, "
+                f"fingerprint {test_fingerprint[:12]}, {len(resp.text)} bytes; "
+                f"normalized similarity {similarity:.2f}"
+            )
+
+            if resp.status_code == 200 and test_fingerprint != baseline_fingerprint and similarity < 0.95:
                 # Potential IDOR - different object returned
                 findings.append({
                     "type": "idor",
@@ -105,7 +129,16 @@ async def test_idor_parameter(
                     "parameter": param_name,
                     "original_value": original_value,
                     "test_value": test_val,
-                    "evidence": f"Baseline: {baseline_len} bytes, Test: {len(resp.text)} bytes",
+                    "evidence": evidence,
+                    "baseline_status": baseline_status,
+                    "test_status": resp.status_code,
+                    "baseline_length": baseline_len,
+                    "test_length": len(resp.text),
+                    "baseline_fingerprint": baseline_fingerprint,
+                    "test_fingerprint": test_fingerprint,
+                    "baseline_comparison": {
+                        "compared": True, "changed": True, "similarity": round(similarity, 3),
+                    },
                     "recommendation": "Implement proper authorization checks for object access",
                     "curl_command": build_curl(method, url, test_params)
                 })
@@ -120,7 +153,7 @@ async def test_idor_parameter(
                     "parameter": param_name,
                     "original_value": original_value,
                     "test_value": test_val,
-                    "evidence": f"Baseline: {baseline_status}, Test: {resp.status_code}",
+                    "evidence": evidence,
                     "recommendation": "Verify authorization is enforced consistently",
                     "curl_command": build_curl(method, url, test_params)
                 })
@@ -132,13 +165,15 @@ async def test_idor_parameter(
 
 
 def build_curl(method: str, url: str, params: dict) -> str:
-    """Build curl command for reproduction."""
+    """Build a redacted curl command for reproduction."""
+    import shlex
+    from urllib.parse import urlencode
+
+    safe = {str(k): redact_text(str(v), limit=120) for k, v in params.items()}
     if method == "GET":
-        from urllib.parse import urlencode
-        return f"curl -X GET '{url}?{urlencode(params)}'"
-    else:
-        data = " ".join(f"-d '{k}={v}'" for k, v in params.items())
-        return f"curl -X {method} {data} '{url}'"
+        return f"curl -i -X GET {shlex.quote(url + '?' + urlencode(safe))}"
+    data = " ".join(f"-d {shlex.quote(f'{k}={v}')}" for k, v in safe.items())
+    return f"curl -i -X {shlex.quote(method)} {data} {shlex.quote(url)}"
 
 
 async def check_idor(
@@ -147,6 +182,7 @@ async def check_idor(
     *,
     headers: Optional[dict] = None,
     verify_ssl: bool = True,
+    ctx: Optional[Any] = None,
 ) -> List[dict]:
     """Run IDOR checks on all endpoints with suspicious parameters."""
     findings = []
@@ -164,14 +200,25 @@ async def check_idor(
     if headers:
         request_headers.update(headers)
 
-    async with httpx.AsyncClient(
-        headers=request_headers, timeout=10.0, verify=verify_ssl
-    ) as client:
+    if ctx is not None and hasattr(ctx, "http_client"):
+        client = ctx.http_client(
+            extra_headers=request_headers, timeout=10.0, follow_redirects=False
+        )
+    else:
+        client = httpx.AsyncClient(
+            headers=request_headers, timeout=10.0, verify=verify_ssl
+        )
+    async with client:
         # Test each candidate (limit to avoid too many requests)
         for candidate in candidates[:20]:
             endpoint = candidate["endpoint"]
             param = candidate["parameter"]
-            param_findings = await test_idor_parameter(client, endpoint["url"], endpoint, param, rate_limiter)
+            if not allowed(ctx, endpoint["url"]):
+                findings.append(scope_finding(endpoint["url"], "IDOR check"))
+                continue
+            param_findings = await test_idor_parameter(
+                client, endpoint["url"], endpoint, param, rate_limiter
+            )
             findings.extend(param_findings)
 
     return findings

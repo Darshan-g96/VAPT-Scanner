@@ -91,3 +91,53 @@
 91	Regex DoS (ReDoS)	
 92	Pagination abuse	
 93	API flooding (non-intrusive)	
+94	TCP port discovery (authorized network scope)	
+95	UDP port discovery (authorized network scope)	
+96	Service and version detection via Nmap	
+97	OS fingerprinting via Nmap	
+98	Safe NSE script execution	
+99	Intrusive NSE script execution	
+100	Dangerous NSE script execution (gated)	
+101	DNS record enumeration (DNSRecon)	
+102	Subdomain discovery (Subfinder/Amass)	
+103	Controlled DNS zone transfer verification (AXFR)	
+104	DNSSEC record review and authoritative DNS	
+105	Email domain security (SPF/DMARC/DKIM)	
+106	Browser-assisted crawling (Playwright/Chromium)	
+107	JS/SPA endpoint discovery (REST/GraphQL/WebSocket/XHR/Fetch)	
+108	Katana JS-aware crawling (complementary)	
+109	Runtime DOM XSS verification in browser	
+110	API surface discovery from REST/GraphQL observations
+111	OpenAPI/Swagger contract ingestion and schema review
+112	API authentication coverage by configured role
+113	Two-user BOLA / object-level authorization
+114	BFLA / function-level authorization
+115	Mass assignment / property authorization
+116	Safe API injection probes (JSON/query/header)
+117	Bounded API rate-limit observation
+118	GraphQL introspection exposure
+119	Bounded GraphQL depth/batch/complexity probes
+120	GraphQL field/object authorization
+121	API business-logic state verification
+122	Schemathesis schema-based API testing (optional)
+123	OWASP ZAP API testing (optional)
+124	Infrastructure service inventory (single authorized Nmap pass)
+125	Exposed administrative and management services
+126	Database service exposure review
+127	Legacy and unencrypted management protocol review
+128	TLS protocol and cipher posture review
+129	TLS certificate expiry and hostname review
+130	TLS certificate chain and trust metadata review
+131	AWS public storage exposure review
+132	AWS IAM over-privilege review
+133	AWS instance metadata service exposure review
+134	Azure public blob storage exposure review
+135	Azure role assignment over-privilege review
+136	Azure diagnostic logging gap review
+137	GCP public bucket IAM review
+138	GCP IAM over-privilege review
+139	GCP logging and monitoring gap review
+140	Container and Kubernetes manifest exposure review
+141	Trivy container/IaC configuration review (optional)
+142	Secrets and configuration exposure review
+143	Nuclei infrastructure template review (optional)

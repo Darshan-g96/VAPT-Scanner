@@ -16,11 +16,13 @@ import tempfile
 import time
 import zipfile
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import httpx
 
 from scanner.engine.rate_limiter import RateLimiter
+from scanner.evidence.redaction import redact_command
+from scanner.evidence.store import utc_now
 
 NUCLEI_VERSION = "v3.3.2"
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -200,6 +202,8 @@ async def run_nuclei(
     headers: Optional[Dict[str, str]] = None,
     on_progress: Optional[Callable[[int, float, str], None]] = None,
     timeout: int = 300,
+    ctx: Any = None,
+    use_custom_templates: bool = True,
 ) -> List[dict]:
     """
     Run Nuclei against *target* and return normalized findings.
@@ -212,10 +216,11 @@ async def run_nuclei(
     template_dir = get_template_dir()
     template_paths, tags = resolve_template_paths(template_dir, template_categories)
 
-    if custom_templates is None:
-        custom_templates = get_custom_template_dir()
-    if custom_templates and custom_templates.exists():
-        template_paths.append(custom_templates)
+    if use_custom_templates:
+        if custom_templates is None:
+            custom_templates = get_custom_template_dir()
+        if custom_templates and custom_templates.exists():
+            template_paths.append(custom_templates)
 
     cmd = [
         str(binary),
@@ -243,18 +248,63 @@ async def run_nuclei(
 
     findings: List[dict] = []
     stderr_tail: List[str] = []
+    stdout_lines: List[str] = []
+    stderr_lines: List[str] = []
     started = time.monotonic()
+    started_at = utc_now()
     process = None
+    timed_out = False
+    error = ""
+    returncode: Optional[int] = None
 
     def report(line: str = "") -> None:
         if on_progress:
             on_progress(len(findings), time.monotonic() - started, line)
 
+    def persist() -> None:
+        store = getattr(ctx, "evidence", None) if ctx is not None else None
+        if store is None or not hasattr(store, "write_tool_run"):
+            return
+        ref = store.write_tool_run(
+            "nuclei",
+            command=redact_command(cmd),
+            started_at=started_at,
+            finished_at=utc_now(),
+            duration_ms=int((time.monotonic() - started) * 1000),
+            returncode=returncode,
+            timed_out=timed_out,
+            version=str(Path(binary).name),
+            stdout="\n".join(stdout_lines),
+            stderr="\n".join(stderr_lines),
+            error=error,
+        )
+        if ref:
+            artifacts = getattr(ctx, "tool_artifacts", [])
+            if ref.get("relative_path") not in artifacts:
+                artifacts.append(ref["relative_path"])
+            if hasattr(ctx, "record_tool_run"):
+                ctx.record_tool_run({
+                    "tool": "nuclei", "version": str(Path(binary).name),
+                    "command": " ".join(redact_command(cmd)),
+                    "started_at": started_at, "finished_at": utc_now(),
+                    "duration_ms": int((time.monotonic() - started) * 1000),
+                    "returncode": returncode, "timed_out": timed_out,
+                    "error": error, "artifact": ref.get("relative_path", ""),
+                    "artifact_sha256": ref.get("sha256", ""),
+                })
+            if timed_out and hasattr(ctx, "record_timeout"):
+                ctx.record_timeout("nuclei", error or f"nuclei timed out after {timeout}s")
+        if ctx is not None and hasattr(ctx, "recon") and hasattr(ctx.recon, "__setitem__"):
+            ctx.recon["nuclei"] = "\n".join(stdout_lines + stderr_lines)[:20000]
+
     async def consume_stdout() -> None:
         if process is None or process.stdout is None:
             return
         async for line in process.stdout:
-            text = line.decode("utf-8", "replace").strip()
+            text = line.decode("utf-8", "replace").rstrip()
+            if not text:
+                continue
+            stdout_lines.append(text)
             if not text.startswith("{"):
                 continue
             try:
@@ -267,9 +317,10 @@ async def run_nuclei(
         if process is None or process.stderr is None:
             return
         async for line in process.stderr:
-            text = line.decode("utf-8", "replace").strip()
+            text = line.decode("utf-8", "replace").rstrip()
             if not text:
                 continue
+            stderr_lines.append(text)
             stderr_tail.append(text)
             if len(stderr_tail) > 20:
                 stderr_tail.pop(0)
@@ -286,9 +337,12 @@ async def run_nuclei(
             asyncio.gather(consume_stdout(), consume_stderr(), process.wait()),
             timeout=timeout,
         )
+        returncode = process.returncode
     except asyncio.TimeoutError:
         # Report FIRST: awaiting a stuck child here would hide the timeout for
         # as long as the child sleeps (the old 0%-forever symptom).
+        timed_out = True
+        error = f"nuclei timed out after {timeout}s"
         report(f"TIMEOUT after {timeout}s - stopping Nuclei")
         if process is not None and process.returncode is None:
             try:
@@ -302,13 +356,17 @@ async def run_nuclei(
                 await asyncio.wait_for(process.wait(), timeout=2)
             except asyncio.TimeoutError:
                 pass
+        persist()
         return findings
     except (OSError, ValueError) as exc:
+        error = f"{type(exc).__name__}: {exc}"
         report(f"ERROR: {exc}")
+        persist()
         return findings
 
-    if process.returncode not in (0, 1):
+    if returncode not in (0, 1):
         report("Nuclei warning: " + " | ".join(stderr_tail[-3:])[:500])
+    persist()
     return findings
 
 

@@ -1,4 +1,4 @@
-"""Tests for the 93-item checklist engine, safety gates and coverage reporting."""
+"""Tests for the 143-item checklist engine, safety gates and coverage reporting."""
 
 import asyncio
 import sys
@@ -45,8 +45,9 @@ def make_ctx(config=None, engagement=None, **config_overrides):
 class ChecklistModelTests(unittest.TestCase):
     def test_all_93_items_defined(self):
         items = load_checklist()
-        self.assertEqual(len(items), 93)
-        self.assertEqual(sorted(items), list(range(1, 94)))
+        # Original 93 IDs remain stable; v1.2.0 appends network/NSE items.
+        self.assertGreaterEqual(len(items), 93)
+        self.assertEqual(sorted(items)[:93], list(range(1, 94)))
 
     def test_status_and_safety_values_valid(self):
         for item in ITEMS.values():
@@ -99,8 +100,8 @@ class CoverageTests(unittest.TestCase):
     def test_summary_shape(self):
         cov = Coverage()
         summary = cov.summary()
-        self.assertEqual(summary["total"], 93)
-        self.assertEqual(len(summary["rows"]), 93)
+        self.assertGreaterEqual(summary["total"], 93)
+        self.assertEqual(len(summary["rows"]), summary["total"])
         self.assertIn("percent", summary)
         self.assertIn("totals", summary)
 
@@ -114,7 +115,7 @@ class CheckRegistryTests(unittest.TestCase):
 
     def test_checklist_ids_valid(self):
         for check in all_checks():
-            self.assertIn(check.checklist_id, range(1, 94))
+            self.assertIn(check.checklist_id, range(1, len(ITEMS) + 1))
 
     def test_select_by_module(self):
         checks = select_checks(make_ctx(), modules=["recon"])
@@ -219,9 +220,39 @@ class ToolRegistryTests(unittest.TestCase):
         self.assertIn("install fake", result.error)
 
     def test_describe(self):
-        rows = ToolRegistry().describe()
+        from unittest.mock import patch
+
+        with patch("scanner.tools.registry.shutil.which", return_value=None):
+            rows = ToolRegistry().describe()
         self.assertTrue(rows)
         self.assertTrue(all("name" in row and "available" in row for row in rows))
+        self.assertTrue(all(not row["available"] for row in rows))
+
+    def test_availability_is_mockable_without_external_tools(self):
+        from unittest.mock import patch
+
+        registry = ToolRegistry(specs={
+            "fake": ToolSpec("fake", "fake-binary", "install fake"),
+        })
+        with patch("scanner.tools.registry.shutil.which", return_value=None):
+            self.assertFalse(registry.available("fake"))
+        with patch("scanner.tools.registry.shutil.which", return_value="/tmp/fake-binary"):
+            self.assertTrue(registry.available("fake"))
+
+    def test_executable_alias_is_detected(self):
+        from unittest.mock import patch
+
+        spec = ToolSpec(
+            "fake", "fake.sh", "install fake", aliases=("fake",)
+        )
+        registry = ToolRegistry(specs={"fake": spec})
+
+        def fake_which(binary):
+            return "/usr/bin/fake" if binary == "fake" else None
+
+        with patch("scanner.tools.registry.shutil.which", side_effect=fake_which):
+            self.assertTrue(registry.available("fake"))
+            self.assertEqual(spec.path(), "/usr/bin/fake")
 
 
 class LegacyMappingTests(unittest.TestCase):
@@ -258,7 +289,10 @@ class ReportTests(unittest.TestCase):
                 "coverage": cov.summary(),
             }, output)
             content = output.read_text(encoding="utf-8")
-            self.assertIn("Checklist Coverage (93 items)", content)
+            self.assertIn(
+                f"Checklist Coverage ({cov.summary()['total']} items)",
+                content,
+            )
             self.assertIn("status-badge COVERED", content)
             self.assertIn("Manual Handoff", content)
             self.assertIn("Manual verification required", content)

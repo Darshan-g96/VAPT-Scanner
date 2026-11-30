@@ -11,6 +11,9 @@ SQL_ERRORS = re.compile(r"(sql syntax|mysql_fetch|quoted string|unclosed quotati
 XPATH_ERRORS = re.compile(r"(xpath|xml parser|domdocument|XPathException)", re.I)
 LDAP_ERRORS = re.compile(r"(ldap|invalid filter|search filter)", re.I)
 SSTI_MARKERS = ("49", "vapt1337")
+# Only the explicitly dangerous check may pass this argument. Ordinary SSTI
+# detection uses a harmless template-expression probe instead.
+SSTI_EXECUTION_ARGS = ("--os-shell",)
 
 
 async def _send(ctx, url, *, params=None, headers=None, method="GET", data=None):
@@ -161,12 +164,18 @@ async def ldap(ctx: ScanContext):
     return findings
 
 
-@register("injection_ssti", 39, "Server-side template injection", safety="I", needs=("intrusive",))
+@register("injection_ssti", 39, "Server-side template injection (safe detection)")
 async def ssti(ctx: ScanContext):
+    """Non-executing SSTI detection; never requests an OS shell."""
     findings = []
+    if not ctx.allowed(ctx.target):
+        ctx.notes[39] = "target outside authorized scope; SSTI probes skipped"
+        return findings
     if ctx.tools.available("tplmap"):
+        # Plain tplmap invocation detects template evaluation without opening a
+        # shell. Execution-capable arguments are isolated in the gated check.
         result = await asyncio.to_thread(
-            ctx.tools.run, "tplmap", ["-u", ctx.target, "--os-shell"], timeout=120
+            ctx.tools.run, "tplmap", ["-u", ctx.target], timeout=120
         )
         ctx.recon["tplmap"] = result.output[:10000]
         if re.search(r"vulnerab|inject", result.output, re.I):
@@ -176,6 +185,8 @@ async def ssti(ctx: ScanContext):
                 "tool": "tplmap", "recommendation": "Never render user input as a template",
             })
     for url, param, method in _targets(ctx)[:4]:
+        if not ctx.allowed(url):
+            continue
         resp = await _send(ctx, url, params={param: "{{7*7}}${7*7}<%= 7*7 %>"}, method=method)
         if resp and any(marker in resp.text for marker in SSTI_MARKERS):
             findings.append({
@@ -184,6 +195,29 @@ async def ssti(ctx: ScanContext):
                 "url": url, "parameter": param, "payload": "{{7*7}}",
                 "evidence": resp.text[:200], "recommendation": "Never render user input as a template",
             })
+    return findings
+
+
+@register(
+    "injection_ssti_execution", 39, "SSTI OS-shell proof (dangerous)",
+    safety="D", needs=("intrusive", "allow_execution", "tool:tplmap"),
+)
+async def ssti_execution(ctx: ScanContext):
+    """Explicitly gated execution proof. Never reachable from default profiles."""
+    findings = []
+    if not ctx.allowed(ctx.target):
+        ctx.notes[39] = "target outside authorized scope; SSTI execution skipped"
+        return findings
+    result = await asyncio.to_thread(
+        ctx.tools.run, "tplmap", ["-u", ctx.target, *SSTI_EXECUTION_ARGS], timeout=120
+    )
+    ctx.recon["tplmap_execution"] = result.output[:10000]
+    if re.search(r"shell|vulnerab|inject", result.output, re.I):
+        findings.append({
+            "type": "ssti_execution", "name": "SSTI OS command execution verified",
+            "severity": "critical", "description": result.output[:300], "url": ctx.target,
+            "tool": "tplmap", "recommendation": "Never render user input as a template",
+        })
     return findings
 
 

@@ -7,11 +7,12 @@ import json
 from pathlib import Path
 from typing import Any
 
+from scanner.report.common import prepare_report_data
+
 
 def write_json_report(results: dict, output_path: Path) -> None:
-    """Write scan results as JSON."""
-    # Clean up non-serializable objects
-    clean_results = sanitize_for_json(results)
+    """Write audit-ready scan results as JSON."""
+    clean_results = prepare_report_data(results, output_path)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:

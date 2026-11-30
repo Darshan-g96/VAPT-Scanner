@@ -6,8 +6,9 @@ Tests for common JWT vulnerabilities: none algorithm, weak secrets, key confusio
 import base64
 import json
 import re
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 import httpx
+from scanner.engine.custom_checks.safety import allowed, scope_finding
 from scanner.engine.rate_limiter import RateLimiter
 
 
@@ -195,14 +196,24 @@ async def check_jwt(
     *,
     headers: Optional[Dict[str, str]] = None,
     verify_ssl: bool = True,
+    ctx: Optional[Any] = None,
 ) -> List[dict]:
     """Check for JWT vulnerabilities on target."""
     findings = []
 
+    if not allowed(ctx, target):
+        return [scope_finding(target, "JWT check")]
+
     await rate_limiter.acquire_async()
-    async with httpx.AsyncClient(
-        timeout=10.0, follow_redirects=True, headers=headers or {}, verify=verify_ssl
-    ) as client:
+    if ctx is not None and hasattr(ctx, "http_client"):
+        client = ctx.http_client(
+            extra_headers=headers or {}, timeout=10.0, follow_redirects=True
+        )
+    else:
+        client = httpx.AsyncClient(
+            timeout=10.0, follow_redirects=True, headers=headers or {}, verify=verify_ssl
+        )
+    async with client:
         try:
             resp = await client.get(target)
             tokens = extract_jwt_from_response(resp)
@@ -214,6 +225,9 @@ async def check_jwt(
             auth_endpoints = ["/login", "/auth/login", "/api/login", "/token", "/oauth/token"]
             for ep in auth_endpoints:
                 test_url = target.rstrip("/") + ep
+                if not allowed(ctx, test_url):
+                    findings.append(scope_finding(test_url, "JWT check"))
+                    continue
                 await rate_limiter.acquire_async()
                 try:
                     # Try POST with empty credentials to see if JWT returned

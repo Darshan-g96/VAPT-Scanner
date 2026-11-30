@@ -2,8 +2,10 @@
 
 from dataclasses import dataclass, field
 from datetime import date
+from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 import yaml
 
@@ -99,6 +101,115 @@ class Engagement:
                 if any(alias in excluded for alias in safety_aliases[value.upper()]):
                     return True
         return False
+
+    @property
+    def network_scan_authorized(self) -> bool:
+        """Explicit opt-in required before any Nmap scan may run."""
+        return bool(self.raw.get("network_scan_authorization"))
+
+    @property
+    def dns_scan_authorized(self) -> bool:
+        """Explicit opt-in required before DNS enumeration or domain testing."""
+        return bool(self.raw.get("dns_scan_authorization"))
+
+    @property
+    def dkim_selectors(self) -> List[str]:
+        """DKIM selectors supplied by the engagement (never guessed)."""
+        raw = self.raw.get("dkim_selectors") or []
+        if isinstance(raw, str):
+            raw = [raw]
+        return [str(item).strip() for item in raw if str(item).strip()]
+
+    @property
+    def browser_scan_authorized(self) -> bool:
+        """Explicit opt-in required before browser automation may run."""
+        return bool(self.raw.get("browser_scan_authorization"))
+
+    @property
+    def browser_js_execution_authorized(self) -> bool:
+        """Separate opt-in for executing JavaScript payloads in the browser."""
+        return bool(self.raw.get("browser_js_execution_authorization"))
+
+    @property
+    def api_scan_authorized(self) -> bool:
+        """Explicit opt-in required for advanced API testing."""
+        return bool(self.raw.get("api_scan_authorization"))
+
+    @property
+    def api_scope_configured(self) -> bool:
+        """True when an engagement supplies an explicit destination allowlist."""
+        scope = self.raw.get("scope") if isinstance(self.raw.get("scope"), dict) else {}
+        return bool(scope.get("in_scope") or self.raw.get("in_scope"))
+
+    @property
+    def api_testing_window_active(self) -> bool:
+        """Multi-user/business-logic checks require an active declared window."""
+        return bool(self.testing_window) and self.within_window() is True
+
+    @property
+    def infrastructure_scan_authorized(self) -> bool:
+        """Explicit opt-in required for infrastructure/cloud assessment."""
+        return bool(self.raw.get("infrastructure_scan_authorization"))
+
+    @property
+    def cloud_scan_authorized(self) -> bool:
+        """Explicit opt-in required before reviewing cloud posture snapshots."""
+        return bool(self.raw.get("cloud_scan_authorization"))
+
+    @property
+    def infrastructure_scope_configured(self) -> bool:
+        """True when the engagement declares an explicit destination allowlist."""
+        return self.api_scope_configured
+
+    @property
+    def infrastructure_ready(self) -> bool:
+        """Active window plus explicit scope are required for active checks."""
+        return bool(
+            self.infrastructure_scan_authorized
+            and self.within_window() is True
+            and self.infrastructure_scope_configured
+        )
+
+    @property
+    def browser_role(self) -> Optional[dict]:
+        """Named role used for authenticated browser crawling, if configured."""
+        config = self.raw.get("browser") or {}
+        if not isinstance(config, dict):
+            return None
+        name = config.get("role")
+        if not name:
+            return None
+        role = self.roles.get(str(name))
+        return dict(role) if isinstance(role, dict) else None
+
+    @staticmethod
+    def _url_matches(url: str, pattern: str) -> bool:
+        pattern = str(pattern).strip()
+        if not pattern:
+            return False
+        if fnmatch(url, pattern) or fnmatch(url.rstrip("/"), pattern.rstrip("/")):
+            return True
+        parsed = urlparse(pattern if "://" in pattern else "https://" + pattern)
+        if parsed.netloc and not parsed.path.strip("/"):
+            return fnmatch(urlparse(url).netloc, parsed.netloc)
+        return False
+
+    def url_allowed(self, url: str) -> bool:
+        """Apply engagement-level in_scope/out_of_scope and URL exclusions."""
+        scope = self.raw.get("scope") if isinstance(self.raw.get("scope"), dict) else {}
+        in_scope = scope.get("in_scope") or self.raw.get("in_scope") or []
+        out_of_scope = scope.get("out_of_scope") or self.raw.get("out_of_scope") or []
+        if in_scope and not any(self._url_matches(url, item) for item in in_scope):
+            return False
+        if any(self._url_matches(url, item) for item in out_of_scope):
+            return False
+        for item in self.exclusions:
+            text = str(item)
+            # Tag-style exclusions (dos, intrusive, ...) are handled by
+            # is_excluded(); only URL-like globs constrain destinations here.
+            if any(char in text for char in ("://", "/", "*")) and self._url_matches(url, text):
+                return False
+        return True
 
     def within_window(self) -> Optional[bool]:
         """True/False when a window is declared, otherwise None."""

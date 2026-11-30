@@ -41,11 +41,15 @@ jobs:
         run: |
           python scan.py --help > /dev/null
           python - <<'PY'
+          from scanner import __version__
           from scanner.checklist import load_checklist
           from scanner.checks import all_checks
-          assert len(load_checklist()) == 93, "checklist must contain 93 items"
-          assert len(all_checks()) > 0, "no checks registered"
-          print(f"checklist: 93 items, {len(all_checks())} checks registered")
+          items = load_checklist()
+          ids = sorted(items)
+          assert ids == list(range(1, 144)), "checklist IDs 1-143 must remain contiguous"
+          assert __version__ == "1.6.0", "master scan release version must be 1.6.0"
+          assert len(all_checks()) == 137, "all 137 registered checks must be present"
+          print(f"version: {__version__}; checklist: {len(items)} items, {len(all_checks())} checks registered")
           PY
 
       - name: Build wheel
@@ -55,14 +59,20 @@ jobs:
         run: |
           python - <<'PY'
           import glob, zipfile
-          whl = glob.glob("dist/*.whl")[0]
-          names = set(zipfile.ZipFile(whl).namelist())
+          wheels = glob.glob("dist/vapt_scanner-1.6.0-*.whl")
+          assert len(wheels) == 1, f"expected one v1.6.0 wheel, found {wheels}"
+          names = set(zipfile.ZipFile(wheels[0]).namelist())
           required = (
               "scanner/checklist.py",
               "scanner/engagement.py",
               "scanner/context.py",
               "scanner/tools/registry.py",
               "scanner/checks/__init__.py",
+              "scanner/orchestration.py",
+              "scanner/dependencies.py",
+              "scanner/report/common.py",
+              "scanner/report/html_report.py",
+              "scanner/report/csv_report.py",
           )
           missing = [r for r in required if r not in names]
           assert not missing, f"missing from wheel: {missing}"

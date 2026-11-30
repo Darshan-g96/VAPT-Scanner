@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///usr/share/nmap/nmap.xsl" type="text/xsl"?>
+<!-- Nmap 7.98 scan initiated Sat Nov 28 15:55:41 2026 as: /usr/lib/nmap/nmap -&#45;privileged -oX /home/dg/Desktop/vapt-scanner/evidence/hmisphsc.uat.dcservices.in-1795861277/network/nmap_20261128T102541+0000.xml -p 1-1000 -&#45;max-parallelism 4 -&#45;max-retries 1 -&#45;host-timeout 300s -T3 -sV -&#45;version-light -sS -&#45;script banner,ftp-banner,http-favicon,http-headers,http-server-header,http-title,nbstat,smtp-commands,ssh-hostkey,ssl-cert,ssl-cipher-enums,ssl-date,targets-asn hmisphsc.uat.dcservices.in -->
+<nmaprun scanner="nmap" args="/usr/lib/nmap/nmap -&#45;privileged -oX /home/dg/Desktop/vapt-scanner/evidence/hmisphsc.uat.dcservices.in-1795861277/network/nmap_20261128T102541+0000.xml -p 1-1000 -&#45;max-parallelism 4 -&#45;max-retries 1 -&#45;host-timeout 300s -T3 -sV -&#45;version-light -sS -&#45;script banner,ftp-banner,http-favicon,http-headers,http-server-header,http-title,nbstat,smtp-commands,ssh-hostkey,ssl-cert,ssl-cipher-enums,ssl-date,targets-asn hmisphsc.uat.dcservices.in" start="1795861541" startstr="Sat Nov 28 15:55:41 2026" version="7.98" xmloutputversion="1.05">
+<scaninfo type="syn" protocol="tcp" numservices="1000" services="1-1000"/>
+<verbose level="0"/>
+<debugging level="0"/>
+<runstats><finished time="1795861541" timestr="Sat Nov 28 15:55:41 2026" summary="Nmap done at Sat Nov 28 15:55:41 2026; 0 IP addresses (0 hosts up) scanned in 0.16 seconds" elapsed="0.16" exit="error" errormsg="NSE: failed to initialize the script engine:&#xa;/usr/share/nmap/nse_main.lua:829: &apos;ssl-cipher-enums&apos; did not match a category, filename, or directory&#xa;stack traceback:&#xa;&#x9;[C]: in function &apos;error&apos;&#xa;&#x9;/usr/share/nmap/nse_main.lua:829: in local &apos;get_chosen_scripts&apos;&#xa;&#x9;/usr/share/nmap/nse_main.lua:1364: in main chunk&#xa;&#x9;[C]: in ?&#xa;"/><hosts up="0" down="0" total="0"/>
+</runstats>
+</nmaprun>

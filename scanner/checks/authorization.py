@@ -28,6 +28,13 @@ async def _get(ctx, url, headers=None, follow_redirects=False):
 
 
 def _role_headers(ctx, role):
+    """Build role headers using the shared engagement role schema.
+
+    Supported forms: token-only (normalized to Bearer), ``session_header`` as
+    a header name with a token, ``session_header: value`` with an embedded
+    value, a ``headers`` mapping, and cookie strings. Global CLI headers remain
+    the final override so existing behavior is preserved.
+    """
     headers = {}
     token = role.get("token")
     header = role.get("session_header")
@@ -36,9 +43,18 @@ def _role_headers(ctx, role):
             key, value = header.split(":", 1)
             headers[key.strip()] = value.strip()
         elif token:
-            headers[header] = token
+            headers[str(header).strip()] = str(token)
     if token and not header:
         headers["Authorization"] = token if token.lower().startswith(("bearer ", "token ")) else f"Bearer {token}"
+    for key, value in (role.get("headers") or {}).items():
+        if value not in (None, ""):
+            headers[str(key).strip()] = str(value)
+    for key in ("cookie", "cookies"):
+        value = role.get(key)
+        if isinstance(value, str) and value:
+            headers["Cookie"] = value
+        elif isinstance(value, (list, tuple)) and value:
+            headers["Cookie"] = "; ".join(str(item) for item in value)
     headers.update(ctx.headers)
     return headers
 

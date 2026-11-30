@@ -6,6 +6,7 @@ rich>=13.7.0
 pydantic>=2.5.0
 pyyaml>=6.0.0
 
-# Optional: for authenticated scans with JavaScript
+# Optional: browser-assisted crawling, JS endpoint discovery and runtime DOM XSS
+# Install with: pip install "vapt-scanner[browser]" && playwright install chromium
+# The scanner skips browser checks (never passes them) when Playwright is absent.
 # playwright>=1.40.0
-# selenium>=4.15.0

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///usr/share/nmap/nmap.xsl" type="text/xsl"?>
+<!-- Nmap 7.98 scan initiated Sat Nov 28 15:51:50 2026 as: /usr/lib/nmap/nmap -&#45;privileged -oX /home/dg/Desktop/vapt-scanner/evidence/hmisphsc.uat.dcservices.in-1795861277/network/nmap_20261128T102150+0000.xml -p 1-1000 -&#45;max-parallelism 4 -&#45;max-retries 1 -&#45;host-timeout 300s -T3 -sV -&#45;version-light -sS hmisphsc.uat.dcservices.in -->
+<nmaprun scanner="nmap" args="/usr/lib/nmap/nmap -&#45;privileged -oX /home/dg/Desktop/vapt-scanner/evidence/hmisphsc.uat.dcservices.in-1795861277/network/nmap_20261128T102150+0000.xml -p 1-1000 -&#45;max-parallelism 4 -&#45;max-retries 1 -&#45;host-timeout 300s -T3 -sV -&#45;version-light -sS hmisphsc.uat.dcservices.in" start="1795861310" startstr="Sat Nov 28 15:51:50 2026" version="7.98" xmloutputversion="1.05">
+<scaninfo type="syn" protocol="tcp" numservices="1000" services="1-1000"/>
+<verbose level="0"/>
+<debugging level="0"/>
+<hosthint><status state="up" reason="unknown-response" reason_ttl="0"/>
+<address addr="220.156.189.31" addrtype="ipv4"/>
+<hostnames>
+<hostname name="hmisphsc.uat.dcservices.in" type="user"/>
+</hostnames>
+</hosthint>
+<host starttime="1795861315" endtime="1795861386"><status state="up" reason="reset" reason_ttl="255"/>
+<address addr="220.156.189.31" addrtype="ipv4"/>
+<hostnames>
+<hostname name="hmisphsc.uat.dcservices.in" type="user"/>
+</hostnames>
+<ports><extraports state="filtered" count="998">
+<extrareasons reason="no-response" count="998" proto="tcp" ports="1-79,81-442,444-1000"/>
+</extraports>
+<port protocol="tcp" portid="80"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="http-proxy" product="HAProxy http proxy" version="2.0.0 or later" devicetype="load balancer" method="probed" conf="10"><cpe>cpe:/a:haproxy:haproxy</cpe></service></port>
+<port protocol="tcp" portid="443"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="http-proxy" product="HAProxy http proxy" version="2.0.0 or later" devicetype="load balancer" tunnel="ssl" method="probed" conf="10"><cpe>cpe:/a:haproxy:haproxy</cpe></service></port>
+</ports>
+<times srtt="797" rttvar="283" to="100000"/>
+</host>
+<runstats><finished time="1795861386" timestr="Sat Nov 28 15:53:06 2026" summary="Nmap done at Sat Nov 28 15:53:06 2026; 1 IP address (1 host up) scanned in 76.29 seconds" elapsed="76.29" exit="success"/><hosts up="1" down="0" total="1"/>
+</runstats>
+</nmaprun>

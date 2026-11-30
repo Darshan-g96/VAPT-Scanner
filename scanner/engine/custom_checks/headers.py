@@ -4,8 +4,10 @@ Lightweight, fast checks for common misconfigurations.
 """
 
 import httpx
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
+from scanner.engine.custom_checks.safety import allowed, scope_finding
 from scanner.engine.rate_limiter import RateLimiter
+from scanner.evidence.fingerprint import ResponseSnapshot
 
 
 # Security headers we check for
@@ -130,14 +132,24 @@ async def check_headers(
     *,
     headers: Optional[dict] = None,
     verify_ssl: bool = True,
+    ctx: Optional[Any] = None,
 ) -> List[dict]:
     """Run all header checks against target."""
     findings = []
 
+    if not allowed(ctx, target):
+        return [scope_finding(target, "Header checks")]
+
     await rate_limiter.acquire_async()
-    async with httpx.AsyncClient(
-        timeout=10.0, follow_redirects=True, headers=headers or {}, verify=verify_ssl
-    ) as client:
+    if ctx is not None and hasattr(ctx, "http_client"):
+        client = ctx.http_client(
+            extra_headers=headers or {}, timeout=10.0, follow_redirects=True
+        )
+    else:
+        client = httpx.AsyncClient(
+            timeout=10.0, follow_redirects=True, headers=headers or {}, verify=verify_ssl
+        )
+    async with client:
         try:
             resp = await client.get(target)
             headers = resp.headers
@@ -193,7 +205,7 @@ async def check_headers(
                 findings.append(cookie_finding)
 
             # Check for exposed files (quick HEAD requests)
-            exposed_files = await check_exposed_files(client, target, rate_limiter)
+            exposed_files = await check_exposed_files(client, target, rate_limiter, ctx=ctx)
             findings.extend(exposed_files)
 
         except Exception as e:
@@ -208,12 +220,34 @@ async def check_headers(
     return findings
 
 
+# A bare HTTP 200 from a HEAD request is not proof of exposure. Each path has
+# a content signature that must be present in a subsequent GET before the
+# finding can be treated as verified.
+FILE_SIGNATURES = {
+    ".git/HEAD": ("ref:",),
+    ".env": ("=",),
+    ".env.production": ("=",),
+    "config.json": ("{",),
+    "docker-compose.yml": ("services:",),
+    "Dockerfile": ("from ",),
+    "backup.zip": ("pk\x03\x04",),
+    "backup.tar.gz": ("\x1f\x8b",),
+    "db.sql": ("create table", "insert into"),
+    "phpinfo.php": ("php version", "phpinfo"),
+    "server-status": ("server status",),
+    "actuator/health": ('"status"',),
+    "metrics": ("# help",),
+}
+
+
 async def check_exposed_files(
     client: httpx.AsyncClient,
     base_url: str,
-    rate_limiter: RateLimiter
+    rate_limiter: RateLimiter,
+    *,
+    ctx: Optional[Any] = None,
 ) -> List[dict]:
-    """Check for commonly exposed sensitive files."""
+    """Check commonly exposed files, verifying content after HEAD 200."""
     findings = []
 
     sensitive_files = [
@@ -233,22 +267,53 @@ async def check_exposed_files(
     ]
 
     for path, desc in sensitive_files:
+        url = base_url.rstrip("/") + "/" + path
+        if not allowed(ctx, url):
+            continue
         await rate_limiter.acquire_async()
         try:
-            url = base_url.rstrip("/") + "/" + path
-            resp = await client.head(url, timeout=5.0)
-            if resp.status_code == 200:
-                severity = "high" if path in (".git/HEAD", ".env", "db.sql") else "medium"
-                findings.append({
-                    "type": "exposed_file",
-                    "name": desc,
-                    "severity": severity,
-                    "description": f"Accessible at {url}",
-                    "url": url,
-                    "recommendation": f"Remove or restrict access to {path}",
-                    "evidence": f"HTTP {resp.status_code}"
-                })
+            probe = await client.head(url, timeout=5.0)
+            if probe.status_code != 200:
+                continue
         except Exception:
             continue
+
+        # HEAD proves only that the path answered. Confirm with a GET and
+        # require file-specific content that is not a generic fallback page.
+        await rate_limiter.acquire_async()
+        try:
+            response = await client.get(url, timeout=5.0)
+        except Exception:
+            continue
+        if response.status_code != 200:
+            continue
+
+        body = response.content[:4000].decode("utf-8", errors="replace")
+        lowered = body.lower()
+        signatures = FILE_SIGNATURES.get(path, ())
+        matches = [marker for marker in signatures if marker in lowered]
+        generic_fallback = False
+        if ctx is not None and hasattr(ctx, "fingerprints"):
+            snapshot = ResponseSnapshot.from_httpx(response)
+            generic_fallback = bool(ctx.fingerprints.is_soft_404(snapshot))
+
+        severity = "high" if path in (".git/HEAD", ".env", ".env.production", "db.sql") else "medium"
+        finding = {
+            "type": "exposed_file",
+            "name": desc,
+            "severity": severity,
+            "description": f"File path answered HTTP 200 at {url}",
+            "url": url,
+            "recommendation": f"Remove or restrict access to {path}",
+            "evidence": (
+                "HTTP 200 from HEAD; GET body contained a file-specific signature"
+                if matches else
+                "HTTP 200 from HEAD; GET body did not contain an expected file signature"
+            ),
+            "content_verified": bool(matches) and not generic_fallback,
+            "method": "GET",
+            "partial": not matches or generic_fallback,
+        }
+        findings.append(finding)
 
     return findings

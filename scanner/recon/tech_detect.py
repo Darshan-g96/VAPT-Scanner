@@ -4,8 +4,10 @@ Detects frameworks, servers, CMS, JS libraries, etc.
 """
 
 import re
-from typing import Dict, List, Optional, Set
+from typing import Callable, Dict, List, Optional, Set
 import httpx
+
+from scanner.scope import install_guard_sync
 
 
 # Technology signatures: (name, [patterns to match in headers/body/cookies])
@@ -83,34 +85,44 @@ def detect_tech_from_url(
     url: str,
     headers: Optional[dict] = None,
     verify_ssl: bool = True,
+    allowed: Optional[Callable[[str], bool]] = None,
 ) -> List[str]:
     """
     Quick technology detection by fetching the homepage.
     Returns sorted list of detected technologies.
     """
+    if allowed is not None and not allowed(url):
+        return []
     try:
         request_headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
         }
         if headers:
             request_headers.update(headers)
-        resp = httpx.get(
-            url,
+        with httpx.Client(
             headers=request_headers,
             timeout=10.0,
             follow_redirects=True,
             verify=verify_ssl,
-        )
+        ) as client:
+            if allowed is not None:
+                install_guard_sync(client, allowed)
+            resp = client.get(url)
         detected = detect_tech_from_response(resp)
         return sorted(detected)
     except Exception:
         return []
 
 
-async def detect_tech_async(client: httpx.AsyncClient, urls: List[str]) -> List[str]:
+async def detect_tech_async(
+    client: httpx.AsyncClient, urls: List[str],
+    allowed: Optional[Callable[[str], bool]] = None,
+) -> List[str]:
     """Async version for multiple URLs."""
     detected: Set[str] = set()
     for url in urls[:10]:  # Limit to first 10 URLs
+        if allowed is not None and not allowed(url):
+            continue
         try:
             resp = await client.get(url, timeout=5.0)
             detected.update(detect_tech_from_response(resp))
@@ -124,6 +136,7 @@ def detect_tech(
     url: str,
     headers: Optional[Dict[str, str]] = None,
     verify_ssl: bool = True,
+    allowed: Optional[Callable[[str], bool]] = None,
 ) -> List[str]:
     """Main entry point - sync wrapper."""
-    return detect_tech_from_url(url, headers, verify_ssl)
+    return detect_tech_from_url(url, headers, verify_ssl, allowed)
